@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geovisor ambiental · El Salvador</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<aside id="panel">
+  <header>
+    <h1>Geovisor ambiental</h1>
+    <p class="sub">El Salvador · capas temáticas</p>
+    <button id="toggle-panel" class="icon-btn" title="Ocultar panel" aria-label="Ocultar panel">‹</button>
+  </header>
+
+  <section>
+    <h2>Mapa base</h2>
+    <div id="basemaps" class="seg"></div>
+  </section>
+
+  <section>
+    <h2>Capas</h2>
+    <ul id="layers"></ul>
+  </section>
+
+  <section id="species">
+    <h2>Distribución potencial de especies</h2>
+    <label>Clase
+      <select id="sp-clase"></select>
+    </label>
+    <label>Especie
+      <select id="sp-especie"></select>
+    </label>
+    <div class="row">
+      <label>Escenario
+        <select id="sp-escenario"></select>
+      </label>
+      <label>Periodo
+        <select id="sp-periodo"></select>
+      </label>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="sp-visible"> Mostrar</label>
+      <input type="range" id="sp-opacity" min="0" max="1" step="0.05" value="0.7" title="Opacidad">
+    </div>
+    <p id="sp-info" class="muted"></p>
+  </section>
+
+  <footer class="muted">Haz clic en el mapa para consultar atributos.</footer>
+</aside>
+<button id="show-panel" class="icon-btn" title="Mostrar panel" aria-label="Mostrar panel">☰</button>
+<div id="map"></div>
+<div id="loading" hidden>Cargando…</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
