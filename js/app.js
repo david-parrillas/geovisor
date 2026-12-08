@@ -57,9 +57,20 @@ const LAYERS = [
   { id: 'manglar', name: 'Manglar', file: 'data/manglar.geojson', color: '#1d8a5f', opacity: 0.85,
     note: 'Bosque de manglar en esteros y zona costera',
     popup: [['DESCRIPCIO', 'Descripción'], ['CODIGO', 'Código'], ['HECTAREAS', 'Hectáreas', num]] },
+  { id: 'montecristo_zonas_de_vida', name: 'Montecristo · Zonas de vida', file: 'data/montecristo_zonas_de_vida.geojson',
+    field: 'DESCRIPCIO', opacity: 0.8, stats: true, download: 'data/montecristo_resumen.csv',
+    caption: 'Zonas de vida dentro del ANP Montecristo. Mismos colores que la capa nacional.',
+    popup: [['DESCRIPCIO', 'Zona de vida'], ['ROTULO', 'Rótulo'], ['ha', 'Hectáreas en el ANP', num], ['pct', '% del ANP', v => num(v) + ' %']] },
+  { id: 'montecristo_vegetacion', name: 'Montecristo · Vegetación', file: 'data/montecristo_vegetacion.geojson',
+    field: 'DESCRIPCIO', opacity: 0.8, stats: true, download: 'data/montecristo_resumen.csv',
+    caption: 'Cobertura vegetal dentro del ANP Montecristo. Mismos colores que la capa nacional.',
+    popup: [['DESCRIPCIO', 'Cobertura'], ['CODIGO', 'Código'], ['ha', 'Hectáreas en el ANP', num], ['pct', '% del ANP', v => num(v) + ' %']] },
   { id: 'cuerpos_de_agua', name: 'Cuerpos de agua', file: 'data/cuerpos_de_agua.geojson', color: '#2f80c9', opacity: 0.9,
     note: 'Lagos, lagunas y embalses',
     popup: [['NOMBRE', 'Nombre'], ['AREA', 'Área', ha]] },
+  { id: 'montecristo', name: 'ANP Montecristo (límite)', file: 'data/montecristo.geojson', color: 'rgba(0,0,0,0)', opacity: 0,
+    outline: '#c2185b', lineWidth: 2.5, note: 'Límite del Área Natural Protegida Montecristo (ANP-026)',
+    popup: [['nombre', 'Nombre'], ['codigo', 'Código'], ['area', 'Área oficial', v => num(v) + ' ha']] },
 ];
 
 const SPECIES = { id: 'especies', name: 'Distribución potencial', color: '#d9480f' };
@@ -128,14 +139,15 @@ BASEMAPS.forEach((b, i) => {
 // ---------- Capas temáticas ----------
 const state = {};
 
-function colorsFor(cfg, features) {
-  const values = [...new Set(features.map(f => f.properties[cfg.field]).filter(v => v != null && v !== ''))]
+function colorsFor(cfg, features, allValues) {
+  const present = new Set(features.map(f => f.properties[cfg.field]));
+  const values = [...new Set(allValues || features.map(f => f.properties[cfg.field]))].filter(v => v != null && v !== '')
     .sort((a, b) => String(a).localeCompare(String(b), 'es'));
   let p = 0;
   const classes = values.map(v => {
     const sem = SEMANTIC.find(([re]) => re.test(String(v)));
     return [v, sem ? sem[1] : PALETTE[p++ % PALETTE.length]];
-  });
+  }).filter(([v]) => present.has(v));
   if (features.some(f => f.properties[cfg.field] == null || f.properties[cfg.field] === ''))
     classes.push([null, NO_DATA]);
   return classes;
@@ -156,7 +168,7 @@ function addLayerShells() {
       paint: { 'fill-color': cfg.color || '#cccccc', 'fill-opacity': cfg.opacity ?? 0.7 } });
     map.addLayer({ id: cfg.id + '-line', type: 'line', source: cfg.id, layout: { visibility: 'none' },
       paint: { 'line-color': cfg.outline || 'rgba(40,40,40,0.35)',
-               'line-width': cfg.outline ? ['interpolate', ['linear'], ['zoom'], 8, 0.6, 12, 1.6] : 0.4 } });
+               'line-width': cfg.lineWidth || (cfg.outline ? ['interpolate', ['linear'], ['zoom'], 8, 0.6, 12, 1.6] : 0.4) } });
   }
 }
 
@@ -169,7 +181,13 @@ async function ensureLoaded(cfg) {
   if (st.loaded) return;
   if (!st.loading) {
     st.loading = fetchJSON(cfg.file).then(data => {
-      st.classes = cfg.field ? colorsFor(cfg, data.features) : [];
+      st.classes = cfg.field ? colorsFor(cfg, data.features, data.clases) : [];
+      if (cfg.stats) {  // hectáreas y % por clase, ordenadas de mayor a menor
+        st.stats = {};
+        data.features.forEach(f => { st.stats[f.properties[cfg.field]] = f.properties; });
+        st.total = data.features.reduce((a, f) => a + f.properties.ha, 0);
+        st.classes.sort((a, b) => (st.stats[b[0]]?.ha || 0) - (st.stats[a[0]]?.ha || 0));
+      }
       st.data = data;
       map.getSource(cfg.id).setData(data);
       map.setPaintProperty(cfg.id + '-fill', 'fill-color', fillColorExpr(cfg, st.classes));
@@ -181,13 +199,18 @@ async function ensureLoaded(cfg) {
 }
 
 function legendItemsHTML(cfg) {
+  const st = state[cfg.id];
+  const stat = v => { const p = st.stats && st.stats[v]; return p && `${num(p.ha)} ha · ${num(p.pct)} %`; };
   const items = cfg.field
-    ? state[cfg.id].classes.map(([v, c]) => [v == null ? 'Sin dato' : label(v), c,
-        v == null ? 'Área sin clasificar en la fuente' : cfg.notes && cfg.notes[label(v)]])
+    ? st.classes.map(([v, c]) => [v == null ? 'Sin dato' : label(v), c,
+        v == null ? 'Área sin clasificar en la fuente' : stat(v) || (cfg.notes && cfg.notes[label(v)])])
     : [[cfg.name, cfg.color, cfg.note]];
-  const caption = cfg.caption ? `<p class="caption">${escapeHTML(cfg.caption)}</p>` : '';
+  let caption = cfg.caption || '';
+  if (st.stats) caption += ` Superficie total: ${num(st.total)} ha.`;
+  caption = caption ? `<p class="caption">${escapeHTML(caption.trim())}` +
+    (cfg.download ? ` <a href="${cfg.download}" download>Descargar resumen (CSV)</a>` : '') + '</p>' : '';
   return caption + items.map(([t, c, note]) =>
-    `<div class="item"><span class="swatch" style="background:${c}"></span><span>${escapeHTML(t)}` +
+    `<div class="item"><span class="swatch" style="background:${c}${cfg.outline && !cfg.opacity ? ';border:2px solid ' + cfg.outline : ''}"></span><span>${escapeHTML(t)}` +
     (note ? `<small>${escapeHTML(note)}</small>` : '') + `</span></div>`).join('');
 }
 
@@ -226,7 +249,7 @@ function buildLayerList() {
     const swatch = cfg.field ? 'conic-gradient(#4e79a7 0 25%, #f28e2b 0 50%, #59a14f 0 75%, #e15759 0)' : cfg.color;
     li.innerHTML = `
       <div class="layer-head">
-        <label><input type="checkbox"><span class="swatch" style="background:${swatch}"></span>${cfg.name}</label>
+        <label><input type="checkbox"><span class="swatch" style="background:${swatch}${cfg.outline && !cfg.opacity ? ';border:2px solid ' + cfg.outline : ''}"></span>${cfg.name}</label>
       </div>
       <div class="layer-tools">
         <input type="range" min="0" max="1" step="0.05" value="${cfg.opacity}" title="Opacidad">

@@ -28,5 +28,10 @@ python3 -m http.server 8000   # y abrir http://localhost:8000
 ```bash
 scripts/preparar_datos.sh "/ruta/a/capas en portaldeb"
 ```
+El script también recorta zonas de vida y vegetación dentro del ANP Montecristo
+(`data/montecristo.geojson`) y calcula hectáreas y porcentajes en `data/montecristo_resumen.csv`.
+Para otra área protegida, copia su límite (WGS84) a `data/<nombre>.geojson` y añádela a las
+listas de ANP del script.
+
 Para añadir una capa nueva, agrégala al script y a la lista `LAYERS` de `js/app.js`
 (archivo, campo para colorear y campos del popup).
