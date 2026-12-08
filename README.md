@@ -23,6 +23,12 @@ O en GitHub: *Settings → Pages → Deploy from a branch → `main` / `(root)`*
 python3 -m http.server 8000   # y abrir http://localhost:8000
 ```
 
+## Publicar cambios
+
+Al modificar `js/app.js` o `css/style.css`, cambia el número `?v=` en `index.html`
+(por ejemplo `?v=20261215`) para que los navegadores descarguen la versión nueva en lugar
+de usar la guardada en caché.
+
 ## Actualizar los datos
 
 ```bash
