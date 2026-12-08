@@ -19,23 +19,51 @@ const num = v => v == null ? null : Number(v).toLocaleString('es', { maximumFrac
 // Orden: de abajo hacia arriba en el mapa.
 const LAYERS = [
   { id: 'geologico', name: 'Geología', file: 'data/geologico.geojson', field: 'FORMACION', opacity: 0.7,
+    notes: {
+      'Bálsamo': 'Rocas volcánicas andesíticas y basálticas, lavas y piroclastos (Mioceno–Plioceno)',
+      'Chalatenango': 'Rocas volcánicas ácidas: riolitas, tobas y piroclastos (Mioceno)',
+      'Cuscatlán': 'Volcanismo ácido a básico: tobas, piroclastos y lavas (Plioceno–Pleistoceno)',
+      'Metapán, subformación Cobán': 'Calizas marinas, las rocas sedimentarias más antiguas del país (Cretácico)',
+      'Metapán, subformación Subinal': 'Conglomerados y areniscas rojas con vulcanitas (Jurásico–Cretácico)',
+      'Metapán, subformación de Todos Santo': 'Conglomerados de cuarzo, areniscas y lutitas (Jurásico–Cretácico)',
+      'Morazán': 'Lavas y piroclastos intermedios a ácidos del norte y oriente (Oligoceno–Mioceno)',
+      'Morazán-Chalatenango': 'Rocas intrusivas: granito y granodiorita',
+      'San Salvador': 'Volcanismo reciente (tierra blanca, cenizas, lavas) y aluviones (Pleistoceno–Holoceno)',
+      'agua': 'Lagos, lagunas y embalses',
+    },
     popup: [['FORMACION', 'Formación'], ['GEOLOGIA', 'Código'], ['DESCRIPCIO', 'Descripción'], ['AREA', 'Área', ha]] },
   { id: 'pedologico', name: 'Suelos (pedología)', file: 'data/pedologico.geojson', field: 'NOMBRE', opacity: 0.7,
+    notes: {
+      'ALUVIALES': 'Sedimentos recientes de ríos en planicies; profundos y fértiles',
+      'ANDISOLES': 'Formados de cenizas volcánicas; porosos, profundos y fértiles',
+      'AREA URBANA': 'Suelo cubierto por zonas urbanas',
+      'GRUMOSOLES': 'Arcillas pesadas que se agrietan en época seca (vertisoles)',
+      'LATOSOLES ARCILLO ROJIZOS': 'Arcillosos rojizos, bien drenados, en lomas y montañas',
+      'LATOSOLES ARCILLOSOS ACIDOS': 'Arcillosos ácidos y muy meteorizados, de zonas altas y húmedas',
+      'LITOSOLES': 'Muy poco profundos y pedregosos sobre roca; alto riesgo de erosión',
+      'REGOSOLES Y HALOMORFICOS': 'Arenas sueltas costeras o volcánicas y suelos salinos de esteros',
+    },
     popup: [['NOMBRE', 'Tipo de suelo'], ['CODIGO', 'Código'], ['AREA', 'Área', ha]] },
   { id: 'ecosistemas_zonas_de_vida', name: 'Zonas de vida', file: 'data/ecosistemas_zonas_de_vida.geojson', field: 'DESCRIPCIO', opacity: 0.7,
+    caption: 'Clasificación de Holdridge según clima: bh = bosque húmedo, bmh = muy húmedo, bs = seco; T = tropical, S = subtropical, MB = montano bajo.',
     popup: [['ROTULO', 'Rótulo'], ['DESCRIPCIO', 'Zona de vida'], ['AREA', 'Área', ha]] },
   { id: 'vegetacion', name: 'Vegetación', file: 'data/vegetacion.geojson', field: 'DESCRIPCIO', opacity: 0.75,
+    caption: 'Tipos de cobertura vegetal y uso del suelo (sistema UNESCO).',
     popup: [['DESCRIPCIO', 'Cobertura'], ['CODIGO', 'Código'], ['HECTAREAS', 'Hectáreas', num]] },
   { id: 'cuencas', name: 'Cuencas hidrográficas', file: 'data/cuencas.geojson', field: 'REGION', opacity: 0.35, outline: '#1c4e80',
+    caption: 'Cada color es una región hidrográfica; las líneas azules delimitan las microcuencas.',
     popup: [['REGION', 'Región'], ['CUENCA', 'Cuenca'], ['SUBCUENCA', 'Subcuenca'], ['MICROCUEN', 'Microcuenca'],
             ['CATEG', 'Categoría'], ['PARTE_UBIC', 'Parte'], ['PAIS', 'País'], ['ID', 'Código'], ['AREA', 'Área', ha]] },
   { id: 'manglar', name: 'Manglar', file: 'data/manglar.geojson', color: '#1d8a5f', opacity: 0.85,
+    note: 'Bosque de manglar en esteros y zona costera',
     popup: [['DESCRIPCIO', 'Descripción'], ['CODIGO', 'Código'], ['HECTAREAS', 'Hectáreas', num]] },
   { id: 'cuerpos_de_agua', name: 'Cuerpos de agua', file: 'data/cuerpos_de_agua.geojson', color: '#2f80c9', opacity: 0.9,
+    note: 'Lagos, lagunas y embalses',
     popup: [['NOMBRE', 'Nombre'], ['AREA', 'Área', ha]] },
 ];
 
 const SPECIES = { id: 'especies', name: 'Distribución potencial', color: '#d9480f' };
+const NO_DATA = '#cccccc';
 const SSP = { ssp126: 'SSP1-2.6 (bajas emisiones)', ssp245: 'SSP2-4.5 (intermedio)',
               ssp370: 'SSP3-7.0 (altas)', ssp585: 'SSP5-8.5 (muy altas)' };
 
@@ -104,17 +132,20 @@ function colorsFor(cfg, features) {
   const values = [...new Set(features.map(f => f.properties[cfg.field]).filter(v => v != null && v !== ''))]
     .sort((a, b) => String(a).localeCompare(String(b), 'es'));
   let p = 0;
-  return values.map(v => {
+  const classes = values.map(v => {
     const sem = SEMANTIC.find(([re]) => re.test(String(v)));
     return [v, sem ? sem[1] : PALETTE[p++ % PALETTE.length]];
   });
+  if (features.some(f => f.properties[cfg.field] == null || f.properties[cfg.field] === ''))
+    classes.push([null, NO_DATA]);
+  return classes;
 }
 
 function fillColorExpr(cfg, classes) {
   if (!cfg.field) return cfg.color;
   const expr = ['match', ['to-string', ['get', cfg.field]]];
-  classes.forEach(([v, c]) => expr.push(String(v), c));
-  expr.push('#cccccc');
+  classes.forEach(([v, c]) => v != null && expr.push(String(v), c));
+  expr.push(NO_DATA);
   return expr;
 }
 
@@ -149,11 +180,43 @@ async function ensureLoaded(cfg) {
   return st.loading;
 }
 
+function legendItemsHTML(cfg) {
+  const items = cfg.field
+    ? state[cfg.id].classes.map(([v, c]) => [v == null ? 'Sin dato' : label(v), c,
+        v == null ? 'Área sin clasificar en la fuente' : cfg.notes && cfg.notes[label(v)]])
+    : [[cfg.name, cfg.color, cfg.note]];
+  const caption = cfg.caption ? `<p class="caption">${escapeHTML(cfg.caption)}</p>` : '';
+  return caption + items.map(([t, c, note]) =>
+    `<div class="item"><span class="swatch" style="background:${c}"></span><span>${escapeHTML(t)}` +
+    (note ? `<small>${escapeHTML(note)}</small>` : '') + `</span></div>`).join('');
+}
+
 function renderLegend(cfg) {
-  const el = state[cfg.id].li.querySelector('.legend');
-  const items = cfg.field ? state[cfg.id].classes : [[cfg.name, cfg.color]];
-  el.innerHTML = items.map(([v, c]) =>
-    `<div><span class="swatch" style="background:${c}"></span><span>${escapeHTML(label(v))}</span></div>`).join('');
+  state[cfg.id].li.querySelector('.legend').innerHTML = legendItemsHTML(cfg);
+  renderMapLegend();
+}
+
+// Leyenda flotante sobre el mapa: muestra las capas visibles, la de arriba primero.
+const mapLegend = document.getElementById('map-legend');
+const mapLegendBody = mapLegend.querySelector('.body');
+mapLegend.querySelector('.head').onclick = () => mapLegend.classList.toggle('min');
+if (window.innerWidth < 700) mapLegend.classList.add('min');
+
+function renderMapLegend() {
+  const blocks = [];
+  if (sp.visible.checked && sp.especie.value) {
+    const name = sp.especie.selectedOptions[0]?.text || 'Especie';
+    blocks.push(`<h4>${escapeHTML(SPECIES.name)}</h4>` +
+      `<div class="item"><span class="swatch" style="background:${SPECIES.color}"></span><span><i>${escapeHTML(name)}</i>` +
+      `<small>Área con clima adecuado para la especie · ${escapeHTML(SSP[sp.escenario.value] || sp.escenario.value)}, ${escapeHTML(sp.periodo.value)}</small></span></div>`);
+  }
+  for (const cfg of [...LAYERS].reverse()) {
+    const st = state[cfg.id];
+    if (!st.loaded || !st.li.querySelector('input').checked) continue;
+    blocks.push(`<h4>${escapeHTML(cfg.name)}</h4>` + legendItemsHTML(cfg));
+  }
+  mapLegend.hidden = !blocks.length;
+  mapLegendBody.innerHTML = blocks.join('');
 }
 
 function buildLayerList() {
@@ -183,6 +246,7 @@ function buildLayerList() {
         try { await ensureLoaded(cfg); }
         catch (e) { alert('No se pudo cargar la capa: ' + e.message); chk.checked = false; li.classList.remove('on'); setVisible(cfg.id, false); }
       }
+      renderMapLegend();
       syncHash();
     };
     li.querySelector('input[type=range]').oninput = e =>
@@ -231,7 +295,7 @@ async function initSpecies(index) {
   sp.especie.onchange = onSpeciesChange;
   sp.escenario.onchange = () => { fillPeriods(); applySpeciesFilter(); };
   sp.periodo.onchange = applySpeciesFilter;
-  sp.visible.onchange = () => { setVisible(SPECIES.id, sp.visible.checked); if (sp.visible.checked) loadSpecies(); syncHash(); };
+  sp.visible.onchange = () => { setVisible(SPECIES.id, sp.visible.checked); if (sp.visible.checked) loadSpecies(); renderMapLegend(); syncHash(); };
   sp.opacity.oninput = () => map.setPaintProperty(SPECIES.id + '-fill', 'fill-opacity', Number(sp.opacity.value));
   map.setPaintProperty(SPECIES.id + '-fill', 'fill-opacity', Number(sp.opacity.value));
   map.setPaintProperty(SPECIES.id + '-line', 'line-color', '#8a2c06');
@@ -287,6 +351,7 @@ function applySpeciesFilter() {
   sp.info.innerHTML = feat
     ? `<b>${num(feat.properties.hectareas)} ha</b> de hábitat potencial · ${SSP[sp.escenario.value] || ''}, ${sp.periodo.value}`
     : (sp.current ? 'Sin datos para esta combinación.' : '');
+  renderMapLegend();
   syncHash();
 }
 
